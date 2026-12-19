@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MIRA Kasse</title>
+<meta name="claude:search" content="Kassensystem für die Café-Bar Mira in Regensburg. Man tippt Kategorien und Getränke an, die Bestellung wird rechts summiert, mit BAR gespeichert und in der Abrechnung als PDF exportiert. Eigene Artikel lassen sich hinzufügen. Ähnlich einer Bar-Kasse oder POS-App.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f1eeea;--panel:#fff;--ink:#2b3234;--mute:#7a8184;--line:#ddd8d1;--accent:#363f41;--accent-ink:#fff;--ok:#2f6b4f;--bad:#a63d3d;--tile:#e8e4de;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d2325;--panel:#262d2f;--ink:#ece8e2;--mute:#9aa1a4;--line:#3a4346;--accent:#d9d3c8;--accent-ink:#1d2325;--ok:#7fc3a0;--bad:#e08a8a;--tile:#303839;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d2325;--panel:#262d2f;--ink:#ece8e2;--mute:#9aa1a4;--line:#3a4346;--accent:#d9d3c8;--accent-ink:#1d2325;--ok:#7fc3a0;--bad:#e08a8a;--tile:#303839;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font:500 15px/1.35 Montserrat,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.app{display:grid;grid-template-columns:1fr 360px;height:100%;gap:0}
+.left{display:flex;flex-direction:column;min-width:0;padding:14px 16px;gap:12px;overflow:hidden}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{margin:0;font:italic 500 30px Cormorant Garamond,Georgia,serif;letter-spacing:.02em}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.btn{padding:10px 14px;border-radius:6px;border:1.5px solid var(--accent);font-weight:600}
+.btn.solid{background:var(--accent);color:var(--accent-ink)}
+.btn:active{transform:scale(.97)}
+.cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.cat{flex:0 0 auto;padding:14px 18px;background:var(--tile);border-radius:6px;font-weight:600;border:1.5px solid transparent}
+.cat[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;align-content:start;padding:2px}
+.item{min-height:92px;padding:12px;background:var(--panel);border:1.5px solid var(--line);border-radius:6px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.item:active{background:var(--tile)}
+.item b{font-weight:600}
+.item small{color:var(--mute);font:italic 500 14px Cormorant Garamond,Georgia,serif}
+.item .p{font-weight:600}
+aside{background:var(--panel);border-left:1.5px solid var(--line);display:flex;flex-direction:column;min-height:0}
+aside h2,.fhead h2{margin:0;padding:16px;font:italic 500 24px Cormorant Garamond,Georgia,serif;border-bottom:1.5px solid var(--line)}
+.lines{flex:1;overflow-y:auto;padding:6px 16px;list-style:none;margin:0}
+.line{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.line .sum{font-weight:600;text-align:right}
+.qty{display:flex;align-items:center;gap:8px;grid-column:1/-1}
+.qty button{width:34px;height:34px;border-radius:6px;border:1.5px solid var(--line);font-weight:600}
+.empty{color:var(--mute);padding:20px 0;text-align:center}
+.foot{padding:14px 16px;border-top:1.5px solid var(--line);display:grid;gap:10px}
+.total{display:flex;justify-content:space-between;font-size:22px;font-weight:600}
+.row2{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1.1fr 1.2fr;gap:8px}
+.bar{padding:16px 8px;font-size:18px;background:var(--ok);color:#fff;border-radius:6px;font-weight:600}
+.bar:disabled{opacity:.4;cursor:default}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);padding:12px 18px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.toast.on{opacity:1}
+.overlay{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+.overlay.on{display:flex}
+.fhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 16px 0 0;border-bottom:1.5px solid var(--line);background:var(--panel)}
+.fhead h2{border:0}
+.fbody{flex:1;overflow-y:auto;padding:16px;max-width:760px;width:100%;margin:0 auto}
+.sale{background:var(--panel);border:1.5px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:12px}
+.sale h3{margin:0 0 6px;font-size:14px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between}
+.sale table,.sum-t{width:100%;border-collapse:collapse}
+td{padding:4px 0}
+td:last-child,td.r{text-align:right}
+.sale tfoot td{border-top:1px solid var(--line);font-weight:600;padding-top:6px}
+.grand{display:flex;justify-content:space-between;font-size:22px;font-weight:600;padding:8px 4px 40px}
+dialog{border:1.5px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:20px;width:min(92vw,380px)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}
+dialog input,dialog select{font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+@media (max-width:760px){body{overflow:auto}.app{grid-template-columns:1fr;grid-template-rows:auto 46vh;height:auto;min-height:100%}.left{overflow:visible}.grid{overflow:visible}aside{border-left:0;border-top:1.5px solid var(--line);height:60vh}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="left">
+    <header>
+      <h1>mira café_bar</h1>
+      <div class="tools">
+        <button class="btn" id="addBtn">Artikel hinzufügen</button>
+      </div>
+    </header>
+    <nav class="cats" id="cats" aria-label="Kategorien"></nav>
+    <section class="grid" id="grid" aria-label="Getränke"></section>
+  </main>
+  <aside>
+    <h2>Bestellung</h2>
+    <ul class="lines" id="lines"></ul>
+    <div class="foot">
+      <div class="total"><span>Summe</span><span id="total">0,00 €</span></div>
+      <div class="row3">
+        <button class="btn" id="clear">Löschen</button>
+        <button class="btn solid" id="finalBtn">Rechnung</button>
+        <button class="bar" id="bar" disabled>Buchen</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="overlay" id="final" role="dialog" aria-label="Rechnung">
+  <div class="fhead">
+    <h2>Rechnung</h2>
+    <div class="tools">
+      <button class="btn solid" id="pdfBtn">PDF erstellen</button>
+      <button class="btn" id="wipe">Alle löschen</button>
+      <button class="btn" id="back">Zurück</button>
+    </div>
+  </div>
+  <div class="fbody" id="fbody"></div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="addForm" onsubmit="return false">
+    <label>Name<input id="nName" required maxlength="40" autocomplete="off"></label>
+    <label>Preis in €<input id="nPrice" inputmode="decimal" placeholder="z. B. 4,50" required></label>
+    <label>Kategorie<select id="nCat"></select></label>
+    <div class="row2"><button class="btn" type="button" id="nCancel">Abbrechen</button><button class="btn solid" type="submit" id="nSave">Speichern</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+var BASE=[
+["Alkoholfreies",[["Wasser 0,4 l","spritzig",340],["Cola 0,2 l","Fritz Cola oder Coke Zero",360],["Fritz Limonaden 0,4 l","Orange, Zitrone oder Spezi",420],["Club Mate 0,33 l","Mate Tee, Limonade",420],["Säfte / Schorlen 0,4 l","Apfel, Cranberry, Maracuja, Orange",420]]],
+["Biere",[["Eichhofener Helles 0,4 l","",380],["Eichhofener Helles alkoholfrei 0,5 l","",380],["Eichhofener Pils 0,33 l","",360],["Gutmann Weissbier 0,5 l","",420],["Gutmann Weissbier alkoholfrei 0,5 l","",420],["Stöttner Radler 0,33 l","",360]]],
+["Wein & Aperitif",[["Weisswein 0,2 l","",520],["Weissweinschorle 0,4 l","",620],["Hugo 0,4 l","Prosecco, Holunderblüte, Minze",620],["Aperol Spritz 0,4 l","Aperol, Prosecco, Orange",760],["Sarti Spritz 0,4 l","Sarti, Prosecco",760]]],
+["Longdrinks",[["Gin Tonic 0,3 l","Gin, Tonic Water, Limette",760],["Wildberry Lillet 0,3 l","Lillet, Wildberry Limonade",760],["Wodka Lemon / Orange 0,3 l","Bitter Lemon / Orangensaft",760],["Whiskey Cola 0,3 l","Jack Daniels, Coca Cola",820],["Wodka Red Bull 0,3 l","",920]]],
+["Cocktails",[["Solero 0,4 l","Wodka, Maracuja, Orange, Vanille",620],["Munich Mule 0,4 l","Gin, Ginger Beer, Limette",860],["Moscow Mule 0,4 l","Wodka, Ginger Beer, Limette",860],["Cuba Libre 0,4 l","Brauner Rum, Cola, Limette",860],["Long Island Icetea 0,4 l","Wodka, Rum, Tequila, Gin, Cointreau",920]]],
+["Shots",[["Pfeffi 2 cl","Pfefferminzlikör",150],["Mangolimes 2 cl","Mango, Wodka, Zitrone",190],["Mexikaner 2 cl","Wodka, Tomate, Sangrita",190],["Grappa 2 cl","",360],["Jägermeister 2 cl","",360],["Sambuca 2 cl","",360],["Tequila Jose Cuervo 2 cl","silber oder gold",360],["Williamsbirne 2 cl","",360],["Ramazotti 4 cl","",460]]]
+];
+var $=function(i){return document.getElementById(i)};
+var store={get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+var custom=store.get("mira_custom",[]), sales=store.get("mira_sales",[]), order=[], cat=0;
+var eur=function(c){return (c/100).toFixed(2).replace(".",",")+" €"};
+var cats=function(){var c=BASE.map(function(b){return{name:b[0],items:b[1].map(function(i){return{n:i[0],d:i[1],p:i[2]}})}});
+  custom.forEach(function(x){var t=c.find(function(k){return k.name===x.cat});if(!t){t={name:x.cat,items:[]};c.push(t)}t.items.push({n:x.n,d:"",p:x.p,custom:1})});return c};
+function toast(m){var t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.remove("on")},2200)}
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+function renderCats(){var c=cats();if(cat>=c.length)cat=0;var n=$("cats");n.textContent="";
+  c.forEach(function(k,i){var b=el("button","cat",k.name);b.setAttribute("aria-pressed",i===cat);b.onclick=function(){cat=i;renderCats()};n.appendChild(b)});
+  var g=$("grid");g.textContent="";
+  c[cat].items.forEach(function(it){var b=el("button","item");b.appendChild(el("b","",it.n));if(it.d)b.appendChild(el("small","",it.d));b.appendChild(el("span","p",eur(it.p)));b.onclick=function(){add(it)};g.appendChild(b)})}
+function add(it){var l=order.find(function(o){return o.n===it.n&&o.p===it.p});if(l)l.q++;else order.push({n:it.n,p:it.p,q:1});renderOrder()}
+function renderOrder(){var u=$("lines");u.textContent="";
+  if(!order.length){var e=el("li","empty","Noch nichts angetippt");u.appendChild(e)}
+  order.forEach(function(o,i){var li=el("li","line");li.appendChild(el("span","",o.n));li.appendChild(el("span","sum",eur(o.p*o.q)));
+    var q=el("div","qty");var m=el("button","","−");m.setAttribute("aria-label","Eins weniger");m.onclick=function(){if(--o.q<1)order.splice(i,1);renderOrder()};
+    var p=el("button","","+");p.setAttribute("aria-label","Eins mehr");p.onclick=function(){o.q++;renderOrder()};
+    q.appendChild(m);q.appendChild(el("span","",o.q+" × "+eur(o.p)));q.appendChild(p);li.appendChild(q);u.appendChild(li)});
+  var t=order.reduce(function(s,o){return s+o.p*o.q},0);$("total").textContent=eur(t);$("bar").disabled=!order.length}
+$("clear").onclick=function(){order=[];renderOrder()};
+$("bar").onclick=function(){if(!order.length)return;var t=order.reduce(function(s,o){return s+o.p*o.q},0);
+  sales.push({time:new Date().toISOString(),items:order.map(function(o){return{n:o.n,p:o.p,q:o.q}}),total:t});store.set("mira_sales",sales);
+  toast("Gebucht: "+eur(t));order=[];renderOrder()};
+
+function renderFinal(){var b=$("fbody");b.textContent="";
+  if(!sales.length){b.appendChild(el("p","empty","Noch keine Bestellungen gebucht."));return}
+  var grand=0;
+  sales.forEach(function(s,i){grand+=s.total;var d=el("div","sale");var h=el("h3");h.appendChild(el("span","","Bestellung "+(i+1)+" · "+new Date(s.time).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})));d.appendChild(h);
+    var t=document.createElement("table"),tb=document.createElement("tbody");
+    s.items.forEach(function(x){var r=document.createElement("tr");r.appendChild(el("td","",x.q+" × "+x.n));r.appendChild(el("td","",eur(x.p)));r.appendChild(el("td","",eur(x.p*x.q)));tb.appendChild(r)});
+    var tf=document.createElement("tfoot"),fr=document.createElement("tr");var c1=el("td","","Summe");c1.colSpan=2;fr.appendChild(c1);fr.appendChild(el("td","",eur(s.total)));tf.appendChild(fr);
+    t.appendChild(tb);t.appendChild(tf);d.appendChild(t);b.appendChild(d)});
+  var g=el("div","grand");g.appendChild(el("span","","Gesamt"));g.appendChild(el("span","",eur(grand)));b.appendChild(g)}
+$("finalBtn").onclick=function(){renderFinal();$("final").classList.add("on")};
+$("back").onclick=function(){$("final").classList.remove("on")};
+$("wipe").onclick=function(){var b=$("wipe");if(b.dataset.arm){sales=[];store.set("mira_sales",sales);renderFinal();b.textContent="Alle löschen";delete b.dataset.arm}else{b.dataset.arm=1;b.textContent="Wirklich löschen?";setTimeout(function(){b.textContent="Alle löschen";delete b.dataset.arm},3000)}};
+
+$("pdfBtn").onclick=async function(){
+  if(!sales.length){toast("Keine Einträge vorhanden");return}
+  if(!window.jspdf){toast("PDF-Bibliothek nicht geladen");return}
+  var dl=null;try{dl=await claude.use("downloads")}catch(e){}
+  if(!dl){toast("PDF-Download ist in dieser Ansicht nicht verfügbar");return}
+  var doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}),y=20,L=18,R=192;
+  var nl=function(h){y+=h;if(y>275){doc.addPage();y=20}};
+  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("MIRA café_bar – Rechnung",L,y);nl(7);
+  doc.setFont("helvetica","normal");doc.setFontSize(10);doc.text("Erstellt am "+new Date().toLocaleString("de-DE"),L,y);nl(10);
+  var grand=0;
+  sales.forEach(function(s,i){grand+=s.total;nl(0);if(y>250){doc.addPage();y=20}
+    doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text("Bestellung "+(i+1)+" – "+new Date(s.time).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}),L,y);nl(6);
+    doc.setFont("helvetica","normal");doc.setFontSize(10);
+    s.items.forEach(function(x){doc.text(x.q+" x "+x.n,L+2,y);doc.text(eur(x.p),150,y,{align:"right"});doc.text(eur(x.p*x.q),R,y,{align:"right"});nl(5)});
+    doc.setFont("helvetica","bold");doc.line(L,y-3.5,R,y-3.5);doc.text("Summe",L+2,y);doc.text(eur(s.total),R,y,{align:"right"});nl(10)});
+  doc.setFontSize(13);doc.text("Gesamt: "+eur(grand),R,y,{align:"right"});
+  try{await dl.save({filename:"mira-abrechnung.pdf",data:doc.output("arraybuffer")});toast("PDF gespeichert")}catch(e){if(!e||e.code!=="declined")toast("PDF konnte nicht gespeichert werden")}};
+
+var dlg=$("dlg");
+$("addBtn").onclick=function(){var s=$("nCat");s.textContent="";cats().forEach(function(k){var o=el("option","",k.name);o.value=k.name;s.appendChild(o)});var o=el("option","","Eigene Artikel");o.value="Eigene Artikel";s.appendChild(o);s.value=cats()[cat].name;$("nName").value="";$("nPrice").value="";dlg.showModal();$("nName").focus()};
+$("nCancel").onclick=function(){dlg.close()};
+$("addForm").onsubmit=function(e){e.preventDefault();var n=$("nName").value.trim(),p=Math.round(parseFloat($("nPrice").value.replace(",","."))*100);
+  if(!n||!isFinite(p)||p<0){toast("Bitte Name und gültigen Preis eingeben");return}
+  custom.push({n:n,p:p,cat:$("nCat").value});store.set("mira_custom",custom);dlg.close();
+  var i=cats().findIndex(function(k){return k.name===$("nCat").value});if(i>=0)cat=i;renderCats();toast(n+" hinzugefügt");return false};
+renderCats();renderOrder();
+</script>
+</body>
+</html>
